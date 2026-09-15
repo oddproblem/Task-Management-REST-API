@@ -1,4 +1,6 @@
-const API = 'http://localhost:8080';
+const API = (window.location.port === '3000' || window.location.protocol === 'file:')
+    ? 'http://localhost:8080'
+    : window.location.origin;
 let token = localStorage.getItem('token');
 let userEmail = localStorage.getItem('userEmail');
 
