@@ -127,7 +127,8 @@ function showDashboard() {
 // ========== TASKS ==========
 async function loadTasks() {
     try {
-        const res = await fetch(`${API}/tasks`, {
+        // GET /tasks is paginated; the UI shows up to the page-size cap (100) of the user's tasks.
+        const res = await fetch(`${API}/tasks?size=100`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
 
@@ -137,8 +138,8 @@ async function loadTasks() {
             return;
         }
 
-        const tasks = await res.json();
-        renderTasks(tasks);
+        const page = await res.json();
+        renderTasks(Array.isArray(page) ? page : page.content);
     } catch (err) {
         showToast('Failed to load tasks', 'error');
     }

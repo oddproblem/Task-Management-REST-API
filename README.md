@@ -1,6 +1,8 @@
 # Task Management REST API
 
-A production-grade backend application for secure task orchestration and user management. Built with Spring Boot 4.0.3 and PostgreSQL, this project demonstrates industry-standard patterns including JWT authentication, layered architecture, and comprehensive API documentation.
+[![CI](https://github.com/oddproblem/Task-Management-REST-API/actions/workflows/ci.yml/badge.svg)](https://github.com/oddproblem/Task-Management-REST-API/actions/workflows/ci.yml)
+
+A Spring Boot 4.0.3 + PostgreSQL REST API for per-user task management: stateless JWT authentication, USER/ADMIN role-based access control with method security, JPA auditing, paginated and filtered task queries, and an integration test suite that GitHub Actions runs against PostgreSQL 16 on every push.
 
 ## About
 
@@ -10,8 +12,9 @@ This project serves as both a **real-world task management solution** and a **co
 The Task Management API powers team productivity workflows where users can:
 - Create, organize, and track tasks across projects
 - Securely authenticate and manage their task lists
-- Share task visibility with team members (extensible authorization model)
-- Maintain audit trails of task completion and modifications
+- Filter and page through tasks by status, priority and due date
+- Let an ADMIN view every user's tasks and promote other users
+- See when each task was created and last modified, and by whom (`createdAt`, `updatedAt`, `createdBy`)
 
 This architecture directly applies to applications like project management tools (Jira-lite), team collaboration platforms, and personal productivity apps that require secure user isolation and efficient task persistence.
 
@@ -21,7 +24,7 @@ This codebase is designed for developers learning Spring Boot who want to unders
 1. **Authentication & Authorization**
    - JWT token generation and validation
    - Stateless security without session storage
-   - Role-based access control (RBAC) patterns
+   - Role-based access control: USER and ADMIN roles, URL rules plus `@PreAuthorize` method security
    - User context extraction from Spring Security
 
 2. **Layered Architecture Best Practices**
@@ -137,14 +140,18 @@ This codebase is designed for developers learning Spring Boot who want to unders
 - `username` (String, Unique)
 - `email` (String, Unique)
 - `password` (String, BCrypt Hashed)
-- `role` (String, e.g., "USER")
+- `role` (String: `USER` or `ADMIN`; sign-up always creates `USER`)
+- `createdAt`, `updatedAt` (filled by JPA auditing)
 
 **Task Entity:**
 - `id` (Long, Primary Key)
 - `title` (String)
 - `description` (String, Optional)
 - `completed` (Boolean)
-- `userId` (Foreign Key → User)
+- `priority` (`LOW`, `MEDIUM`, `HIGH`; default `MEDIUM`)
+- `dueDate` (date, optional)
+- `userId` (Foreign Key → User, indexed)
+- `createdAt`, `updatedAt`, `createdBy` (filled by JPA auditing; `createdBy` is the creator's email)
 
 ### Request/Response Flow
 
@@ -198,15 +205,15 @@ Create a PostgreSQL database:
 CREATE DATABASE taskdb;
 ```
 
-Update database credentials in `src/main/resources/application.properties`:
+Configuration comes from environment variables; nothing secret is stored in the repo. Copy `.env.example` and set at least:
 
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/taskdb
-spring.datasource.username=postgres
-spring.datasource.password=your_password
-spring.jpa.hibernate.ddl-auto=create-drop
-spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
-```
+| Variable | Required | Notes |
+|---|---|---|
+| `DB_PASSWORD` | yes | No default: the app will not start without it (`SPRING_DATASOURCE_PASSWORD` also works) |
+| `JWT_SECRET` | yes | Base64, at least 32 bytes decoded: `openssl rand -base64 48`. Shorter or non-Base64 values are rejected at start-up |
+| `SPRING_DATASOURCE_URL` / `SPRING_DATASOURCE_USERNAME` | no | Default `jdbc:postgresql://localhost:5432/taskdb` / `postgres` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | no | Creates (or promotes) the first ADMIN at start-up; password at least 12 characters |
+| `JWT_EXPIRATION_MS` | no | Default 86400000 (24 h) |
 
 ### Step 3: Build and Run Backend
 
@@ -257,8 +264,19 @@ Authorization: Bearer <your_token>
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| `GET` | `/users` | List all users | Yes |
-| `GET` | `/users/{id}` | Get user by ID | Yes |
+| `GET` | `/users/me` | The caller's own profile | Any user |
+| `GET` | `/users/{id}` | Get user by ID | ADMIN, or the user themselves (others get 403) |
+| `GET` | `/users` | List all users | ADMIN only |
+
+### Admin (ADMIN role only, protected by URL rule and `@PreAuthorize`)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/admin/users?page=&size=&sort=` | Paginated list of all users |
+| `PATCH` | `/admin/users/{id}/role` | Set role, body `{ "role": "USER" \| "ADMIN" }`; takes effect on the user's next request |
+| `GET` | `/admin/tasks` | Every user's tasks, same filters as `GET /tasks` plus `userId` |
+
+Without a token, or with an invalid or expired one, protected endpoints return **401**. With a valid token but the wrong role they return **403**. A task owned by someone else returns **404**, so task ids are not revealed.
 
 **Response:**
 ```json
@@ -274,29 +292,47 @@ Authorization: Bearer <your_token>
 
 | Method | Endpoint | Description | Body | Auth Required |
 |--------|----------|-------------|------|---------------|
-| `POST` | `/tasks` | Create a new task | `{ title, description }` | Yes |
-| `GET` | `/tasks` | Get all tasks for current user | — | Yes |
+| `POST` | `/tasks` | Create a new task | `{ title, description?, priority?, dueDate? }` | Yes |
+| `GET` | `/tasks` | The current user's tasks, paginated and filterable (see below) | — | Yes |
 | `GET` | `/tasks/{id}` | Get task by ID | — | Yes |
-| `PUT` | `/tasks/{id}` | Update task details | `{ title, description }` | Yes |
+| `PUT` | `/tasks/{id}` | Update task details | `{ title, description?, priority?, dueDate? }` | Yes |
 | `PATCH` | `/tasks/{id}/toggle` | Toggle task completion status | — | Yes |
 | `DELETE` | `/tasks/{id}` | Delete a task | — | Yes |
+
+**Filtering, paging and sorting `GET /tasks`:** `completed=true|false`, `priority=LOW|MEDIUM|HIGH`, `dueFrom` / `dueTo` (ISO dates), `page` (from 0), `size` (default 20, capped at 100), `sort=dueDate,asc`. Example: `GET /tasks?priority=HIGH&completed=false&dueTo=2027-01-31&sort=dueDate,asc`.
 
 **Create Task Request:**
 ```json
 {
   "title": "Implement user authentication",
-  "description": "Add JWT-based login system"
+  "description": "Add JWT-based login system",
+  "priority": "HIGH",
+  "dueDate": "2027-01-15"
 }
 ```
 
-**Task Response:**
+**Paginated response (`GET /tasks`):**
 ```json
 {
-  "id": 42,
-  "title": "Implement user authentication",
-  "description": "Add JWT-based login system",
-  "completed": false,
-  "userId": 1
+  "content": [
+    {
+      "id": 42,
+      "title": "Implement user authentication",
+      "description": "Add JWT-based login system",
+      "completed": false,
+      "priority": "HIGH",
+      "dueDate": "2027-01-15",
+      "userId": 1,
+      "createdAt": "2026-12-10T08:30:00Z",
+      "updatedAt": "2026-12-10T08:30:00Z",
+      "createdBy": "user@example.com"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1,
+  "last": true
 }
 ```
 
@@ -383,18 +419,27 @@ Request flows through Controllers → Services → Repositories, with clear sepa
 ## Security Considerations
 
 - **Password Security:** Passwords are bcrypt-hashed with Spring Security
-- **JWT Secret:** Configure a strong `JWT_SECRET` in production
+- **No default secrets:** `DB_PASSWORD` and `JWT_SECRET` have no fallback values, so a misconfigured deployment fails at start-up instead of running with a known key
+- **Roles from the database:** the role inside the JWT is informational; each request loads authorities from the database, so a demotion or a deleted account takes effect immediately
+- **Mass assignment:** registration ignores any `role` field; only an ADMIN can change roles
 - **CORS:** Configure allowed origins based on your frontend deployment
 - **HTTPS:** Always use HTTPS in production environments
-- **Token Expiration:** Implement token refresh logic for extended sessions
+- **Not implemented yet:** refresh tokens and rate limiting
 
 ## Testing
 
-Run unit and integration tests:
-
 ```bash
-./mvnw test
+./mvnw verify      # tests + JaCoCo coverage report in target/site/jacoco/
 ```
+
+Locally the suite runs on in-memory H2 (PostgreSQL mode). GitHub Actions (`.github/workflows/ci.yml`) starts a `postgres:16` service container and runs the same suite against real PostgreSQL, uploading the coverage report as an artifact.
+
+| Test class | What it covers |
+|---|---|
+| `ApiSecurityAndPaginationTest` | Full HTTP flow through the security chain: 401 for missing, tampered and deleted-user tokens; 403 for USER on admin endpoints; self-only user reads; role promotion taking effect on the next request; no self-assigned ADMIN at sign-up; cross-user task access returning 404; audit fields; page/size/cap/sort; filters by status, priority and due date |
+| `JwtUtilTest` | Round trip, wrong key, expiry, short and non-Base64 secrets rejected |
+| `PostgresDialectTest` | Runs only in CI: asserts the database is PostgreSQL and the all-filters-null query works there |
+| `TaskServiceTest`, `UserServiceTest` | Mockito unit tests for the service layer |
 
 ## Troubleshooting
 
@@ -430,7 +475,7 @@ Run unit and integration tests:
 3. **Database Migration:**
    - Modify entity in `model/` directory
    - Update repository queries if needed
-   - Hibernate will auto-update schema (if `ddl-auto=create-drop`)
+   - Hibernate updates the schema (`ddl-auto=update`); there are no versioned migrations yet
 
 ## License
 
@@ -440,8 +485,4 @@ This project is open-source and available for educational and commercial use.
 
 **Argha Saha** ([@oddproblem](https://github.com/oddproblem))
 
-Designed to demonstrate professional Spring Boot application patterns and best practices for REST API development.
-
----
-
-**Built with best practices for scalability, security, and maintainability.**
+Built to practise Spring Boot security, persistence and testing patterns end to end.

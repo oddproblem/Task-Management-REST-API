@@ -3,6 +3,7 @@ package com.argha.taskapi.controller;
 import com.argha.taskapi.dto.AuthRequest;
 import com.argha.taskapi.dto.AuthResponse;
 import com.argha.taskapi.dto.RegisterRequest;
+import com.argha.taskapi.model.Role;
 import com.argha.taskapi.model.User;
 import com.argha.taskapi.repository.UserRepository;
 import com.argha.taskapi.security.JwtUtil;
@@ -29,14 +30,14 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+            throw new IllegalArgumentException("Email already registered");
         }
 
         User user = new User();
         user.setUsername(request.getUsername());
         user.setEmail(request.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole("USER");
+        user.setRole(Role.USER);
 
         userRepository.save(user);
 
@@ -47,16 +48,13 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody AuthRequest request) {
-        try {
-            authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-            );
-        } catch (BadCredentialsException e) {
-            throw new RuntimeException("Invalid email or password");
-        }
+        // A wrong email or password throws BadCredentialsException, which GlobalExceptionHandler maps to 401.
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+        );
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
         String token = jwtUtil.generateToken(user.getEmail(), user.getRole());
         return ResponseEntity.ok(new AuthResponse(token, user.getEmail()));
