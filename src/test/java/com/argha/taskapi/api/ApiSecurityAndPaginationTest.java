@@ -69,7 +69,14 @@ class ApiSecurityAndPaginationTest {
 
     @Test
     void tamperedToken_isUnauthorized() throws Exception {
-        mvc.perform(get("/tasks").header("Authorization", "Bearer " + token(alice) + "x"))
+        // Change a character in the middle of the signature. Appending one is not enough:
+        // the Base64 decoder drops leftover trailing bits, so the signature would still match.
+        String token = token(alice);
+        int i = token.lastIndexOf('.') + 10;
+        char flipped = token.charAt(i) == 'A' ? 'B' : 'A';
+        String tampered = token.substring(0, i) + flipped + token.substring(i + 1);
+
+        mvc.perform(get("/tasks").header("Authorization", "Bearer " + tampered))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -215,6 +222,57 @@ class ApiSecurityAndPaginationTest {
         mvc.perform(post("/tasks").header("Authorization", bearer(alice))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"  \"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createTask_acceptsDescriptionUpToTheLimit_andRejectsLonger() throws Exception {
+        mvc.perform(post("/tasks").header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"long\",\"description\":\"" + "d".repeat(2000) + "\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/tasks").header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"too long\",\"description\":\"" + "d".repeat(2001) + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    // ---------- error responses ----------
+
+    @Test
+    void register_duplicateEmail_isBadRequest() throws Exception {
+        mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice2\",\"email\":\"alice@test.com\",\"password\":\"secret123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Email already registered"));
+    }
+
+    @Test
+    void malformedJson_isBadRequest() throws Exception {
+        mvc.perform(post("/tasks").header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Malformed request body"));
+    }
+
+    @Test
+    void unsupportedMediaType_is415() throws Exception {
+        mvc.perform(post("/tasks").header("Authorization", bearer(alice))
+                        .contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void unknownSortField_isBadRequest_withoutInternals() throws Exception {
+        mvc.perform(get("/tasks?sort=nope,asc").header("Authorization", bearer(alice)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid sort or filter parameter"));
+    }
+
+    @Test
+    void openApiDocs_areServed() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/tasks']").exists());
     }
 
     // ---------- pagination and filtering ----------
