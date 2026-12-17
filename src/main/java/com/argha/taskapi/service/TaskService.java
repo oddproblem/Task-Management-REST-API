@@ -15,6 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -94,6 +95,7 @@ public class TaskService {
     public TaskResponse toggleComplete(Long id) {
         Task task = findOwnedTask(id, getAuthenticatedUser());
         task.setCompleted(!task.isCompleted());
+        task.setCompletedAt(task.isCompleted() ? Instant.now() : null);
         Task updated = taskRepository.save(task);
         return toResponse(updated);
     }
@@ -135,7 +137,8 @@ public class TaskService {
                 task.getUser().getId(),
                 task.getCreatedAt(),
                 task.getUpdatedAt(),
-                task.getCreatedBy()
+                task.getCreatedBy(),
+                task.getCompletedAt()
         );
     }
 }

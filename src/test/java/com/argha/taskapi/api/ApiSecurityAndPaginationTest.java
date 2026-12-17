@@ -236,6 +236,26 @@ class ApiSecurityAndPaginationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void toggle_setsCompletedAt_andClearsItWhenReopened() throws Exception {
+        Task task = saveTask(alice, "finish me", Priority.MEDIUM, false, null);
+
+        mvc.perform(patch("/tasks/" + task.getId() + "/toggle").header("Authorization", bearer(alice)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(true))
+                .andExpect(jsonPath("$.completedAt").isNotEmpty());
+        mvc.perform(patch("/tasks/" + task.getId() + "/toggle").header("Authorization", bearer(alice)))
+                .andExpect(jsonPath("$.completed").value(false))
+                .andExpect(jsonPath("$.completedAt").isEmpty());
+    }
+
+    @Test
+    void frontendFiles_areServedWithoutLogin() throws Exception {
+        for (String path : new String[]{"/index.html", "/style.css", "/script.js", "/fonts/schibsted-grotesk.woff2"}) {
+            mvc.perform(get(path)).andExpect(status().isOk());
+        }
+    }
+
     // ---------- error responses ----------
 
     @Test

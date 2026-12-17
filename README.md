@@ -59,13 +59,17 @@ This codebase is designed for developers learning Spring Boot who want to unders
 
 ## Visuals
 
+Every square on the timeline is a task: solid when finished, outlined when coming up, red when overdue. Pick a day to see only its tasks.
+
 <p align="center">
-  <img src="ss/landing%20page.png" alt="Landing Page" width="45%">
-  <img src="ss/authentication%20page.png" alt="Authentication Page" width="45%">
+  <img src="ss/tasks.png" alt="Task list with a timeline of finished and upcoming tasks" width="90%">
 </p>
 <p align="center">
-  <img src="ss/task%20adder.png" alt="Task Management" width="70%">
+  <img src="ss/sign-in.png" alt="Sign-in page" width="64%">
+  <img src="ss/mobile.png" alt="Task list on a phone" width="24%">
 </p>
+
+Tasks can be added in one line: `Send invoice friday !high` sets the due date and the priority.
 
 ## Architecture
 
@@ -152,6 +156,7 @@ This codebase is designed for developers learning Spring Boot who want to unders
 - `dueDate` (date, optional)
 - `userId` (Foreign Key → User, indexed)
 - `createdAt`, `updatedAt`, `createdBy` (filled by JPA auditing; `createdBy` is the creator's email)
+- `completedAt` (when the task was last finished; empty while it is open)
 
 ### Request/Response Flow
 
@@ -325,7 +330,8 @@ Without a token, or with an invalid or expired one, protected endpoints return *
       "userId": 1,
       "createdAt": "2026-12-10T08:30:00Z",
       "updatedAt": "2026-12-10T08:30:00Z",
-      "createdBy": "user@example.com"
+      "createdBy": "user@example.com",
+      "completedAt": null
     }
   ],
   "page": 0,

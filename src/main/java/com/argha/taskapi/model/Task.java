@@ -41,6 +41,9 @@ public class Task {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
+    /** When the task was last marked finished; null while it is open. */
+    private Instant completedAt;
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     @ToString.Exclude
