@@ -3,6 +3,7 @@ package com.argha.taskapi.controller;
 import com.argha.taskapi.dto.AuthRequest;
 import com.argha.taskapi.dto.AuthResponse;
 import com.argha.taskapi.dto.RegisterRequest;
+import com.argha.taskapi.exception.BadRequestException;
 import com.argha.taskapi.model.Role;
 import com.argha.taskapi.model.User;
 import com.argha.taskapi.repository.UserRepository;
@@ -30,7 +31,7 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("Email already registered");
+            throw new BadRequestException("Email already registered");
         }
 
         User user = new User();

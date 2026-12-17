@@ -25,8 +25,11 @@ public class Task {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(length = 200)
     private String title;
 
+    /** Same limit as TaskRequest; the JPA default of 255 would reject longer descriptions on save. */
+    @Column(length = 2000)
     private String description;
 
     private boolean completed = false;

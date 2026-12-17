@@ -9,6 +9,7 @@ import org.springframework.data.domain.PageRequest;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,5 +39,13 @@ class PostgresDialectTest {
     void searchWithAllFiltersNull_works() {
         assertTrue(taskRepository.search(null, null, null, null, null, PageRequest.of(0, 10))
                 .getTotalElements() >= 0);
+    }
+
+    @Test
+    void searchWithEitherDateFilter_works() {
+        LocalDate day = LocalDate.of(2027, 1, 10);
+        assertTrue(taskRepository.search(null, null, null, day, null, PageRequest.of(0, 10)).getTotalElements() >= 0);
+        assertTrue(taskRepository.search(null, null, null, null, day, PageRequest.of(0, 10)).getTotalElements() >= 0);
+        assertTrue(taskRepository.search(null, null, null, day, day, PageRequest.of(0, 10)).getTotalElements() >= 0);
     }
 }

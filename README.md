@@ -137,7 +137,7 @@ This codebase is designed for developers learning Spring Boot who want to unders
 
 **User Entity:**
 - `id` (Long, Primary Key)
-- `username` (String, Unique)
+- `username` (String)
 - `email` (String, Unique)
 - `password` (String, BCrypt Hashed)
 - `role` (String: `USER` or `ADMIN`; sign-up always creates `USER`)
@@ -145,8 +145,8 @@ This codebase is designed for developers learning Spring Boot who want to unders
 
 **Task Entity:**
 - `id` (Long, Primary Key)
-- `title` (String)
-- `description` (String, Optional)
+- `title` (String, up to 200 characters)
+- `description` (String, optional, up to 2000 characters)
 - `completed` (Boolean)
 - `priority` (`LOW`, `MEDIUM`, `HIGH`; default `MEDIUM`)
 - `dueDate` (date, optional)
@@ -383,8 +383,7 @@ Task-Management-REST-API/
 │   └── TaskapiApplication.java     # Main entry point
 │
 ├── src/main/resources/
-│   ├── application.properties       # Configuration (DB, JWT secret, etc.)
-│   └── application-dev.properties   # Development overrides
+│   └── application.properties       # Configuration (DB, JWT secret, etc.)
 │
 ├── frontend/                        # HTML/CSS/JavaScript UI
 │   ├── index.html
@@ -412,7 +411,7 @@ Request flows through Controllers → Services → Repositories, with clear sepa
 - Prevents cross-user data access
 
 ### 4. Exception Handling
-- `GlobalExceptionHandler` catches all exceptions
+- `GlobalExceptionHandler` maps known errors to 4xx; anything unexpected is logged and returned as a generic 500
 - Standardized error responses with HTTP status codes
 - Validation errors include field-level details
 

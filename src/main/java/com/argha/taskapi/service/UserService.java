@@ -2,6 +2,7 @@ package com.argha.taskapi.service;
 
 import com.argha.taskapi.dto.PageResponse;
 import com.argha.taskapi.dto.UserResponse;
+import com.argha.taskapi.exception.BadRequestException;
 import com.argha.taskapi.exception.ResourceNotFoundException;
 import com.argha.taskapi.model.Role;
 import com.argha.taskapi.model.User;
@@ -63,7 +64,7 @@ public class UserService {
     @Transactional
     public UserResponse updateRole(Long id, String role) {
         if (!Role.isValid(role)) {
-            throw new IllegalArgumentException("Role must be USER or ADMIN");
+            throw new BadRequestException("Role must be USER or ADMIN");
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
